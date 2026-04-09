@@ -14,7 +14,7 @@ BLACK=(0,0,0)
 GRAY=(220,220,220)
 
 font=pygame.font.Font(None,24)
-big_font=pygame.font.Font(None,38)
+big_font=pygame.font.Font(None,40)
 
 state="MENU"
 mode=None
@@ -31,9 +31,66 @@ memories={"CONTIGUOUS":[], "LINKED":[], "INDEXED":[]}
 files={"CONTIGUOUS":{}, "LINKED":{}, "INDEXED":{}}
 file_colors={}
 
-links={}
-index_map={}
 link_animation=[]
+index_visual=[]
+
+#Button
+class Button:
+    def __init__(self,text,x,y,w,h,color):
+        self.text=text
+        self.rect=pygame.Rect(x,y,w,h)
+        self.color=color
+
+    def draw(self):
+        mouse=pygame.mouse.get_pos()
+
+        # Hover effect
+        if self.rect.collidepoint(mouse):
+            draw_color=(self.color[0]-20,self.color[1]-20,self.color[2]-20)
+        else:
+            draw_color=self.color
+
+        pygame.draw.rect(screen,draw_color,self.rect,border_radius=12)
+        pygame.draw.rect(screen,BLACK,self.rect,2,border_radius=12)
+
+        txt=font.render(self.text,True,BLACK)
+        screen.blit(txt,(self.rect.x+20,self.rect.y+10))
+
+    def is_clicked(self,pos):
+        return self.rect.collidepoint(pos)
+    
+# MENU
+def draw_menu():
+    screen.fill((245,245,245))
+
+    # Title
+    title=big_font.render("File Allocation Visualizer",True,(30,30,30))
+    screen.blit(title,(350,120))
+
+    subtitle=font.render("Select Allocation Method",True,(80,80,80))
+    screen.blit(subtitle,(520,170))
+
+    # Buttons
+    global btn1,btn2,btn3,btn4
+
+    btn1=Button("Contiguous Allocation",450,250,300,50,(180,220,255))
+    btn2=Button("Linked Allocation",450,320,300,50,(180,255,200))
+    btn3=Button("Indexed Allocation",450,390,300,50,(255,220,180))
+    btn4=Button("Exit",450,460,300,50,(255,180,180))
+
+    btn1.draw()
+    btn2.draw()
+    btn3.draw()
+    btn4.draw()
+
+# -------- RESET -------- #
+def reset_mode(m):
+    memories[m]=[]
+    files[m]={}
+    file_colors.clear()
+    global link_animation,index_visual
+    link_animation=[]
+    index_visual=[]
 
 # -------- UTIL -------- #
 def safe_int(v):
@@ -44,9 +101,17 @@ def get_color():
     return (random.randint(80,255),random.randint(80,255),random.randint(80,255))
 
 # -------- DRAW -------- #
+def draw_title():
+    title_map={
+        "CONTIGUOUS":"Contiguous Allocation",
+        "LINKED":"Linked Allocation",
+        "INDEXED":"Indexed Allocation"
+    }
+    txt=big_font.render(title_map[mode],True,BLACK)
+    screen.blit(txt,(400,20))
+
 def draw_memory():
     mem=memories[mode]
-
     for i in range(len(mem)):
         x=50+(i%14)*65
         y=80+(i//14)*65
@@ -72,13 +137,10 @@ def draw_links():
         y2=80+(n//14)*65+25
 
         pygame.draw.line(screen,(0,0,255),(x1,y1),(x2,y2),2)
-
-        # arrow head
-        pygame.draw.circle(screen,(0,0,255),(x2,y2),4)
+        pygame.draw.circle(screen,(0,0,255),(x2,y2),5)
 
 def draw_index():
-    for fname,(idx,blocks) in index_map.items():
-
+    for (idx,blocks) in index_visual:
         x1=50+(idx%14)*65+25
         y1=80+(idx//14)*65+25
 
@@ -89,54 +151,50 @@ def draw_index():
             pygame.draw.line(screen,(255,140,0),(x1,y1),(x2,y2),2)
 
 # -------- TEXT WRAP -------- #
-def draw_wrapped_text(text,x,y,max_width):
+def draw_wrapped(text,x,y,max_w):
     words=text.split(" ")
-    lines=[]
-    current=""
-
-    for word in words:
-        test=current+" "+word if current else word
-        if font.size(test)[0] < max_width:
-            current=test
+    line=""
+    dy=0
+    for w in words:
+        test=line+" "+w if line else w
+        if font.size(test)[0]<max_w:
+            line=test
         else:
-            lines.append(current)
-            current=word
-    lines.append(current)
-
-    for i,l in enumerate(lines):
-        screen.blit(font.render(l,True,BLACK),(x,y+i*22))
+            screen.blit(font.render(line,True,BLACK),(x,y+dy))
+            dy+=22
+            line=w
+    if line:
+        screen.blit(font.render(line,True,BLACK),(x,y+dy))
 
 # -------- PANELS -------- #
 def draw_panels():
-    # Current
-    pygame.draw.rect(screen,(240,240,240),(950,50,300,120))
-    pygame.draw.rect(screen,BLACK,(950,50,300,120),2)
+    pygame.draw.rect(screen,(240,240,240),(950,60,300,120))
+    pygame.draw.rect(screen,BLACK,(950,60,300,120),2)
 
-    screen.blit(font.render("Current",True,BLACK),(960,60))
-    screen.blit(font.render(f"Name: {file_name}",True,BLACK),(960,90))
-    screen.blit(font.render(f"Size: {file_size}",True,BLACK),(960,115))
+    screen.blit(font.render("Current",True,BLACK),(960,70))
+    screen.blit(font.render(f"Name: {file_name}",True,BLACK),(960,100))
+    screen.blit(font.render(f"Size: {file_size}",True,BLACK),(960,125))
 
-    # Past
-    pygame.draw.rect(screen,(240,240,240),(950,200,300,400))
-    pygame.draw.rect(screen,BLACK,(950,200,300,400),2)
+    pygame.draw.rect(screen,(240,240,240),(950,220,300,400))
+    pygame.draw.rect(screen,BLACK,(950,220,300,400),2)
 
-    screen.blit(font.render("Past Allocations",True,BLACK),(960,210))
+    screen.blit(font.render("Past Allocations",True,BLACK),(960,230))
 
-    y=240
+    y=260
     for fname,blocks in files[mode].items():
-
         color=file_colors.get(fname,(0,0,0))
         pygame.draw.rect(screen,color,(960,y,12,12))
 
         if mode=="CONTIGUOUS":
-            text=f"{fname}: {blocks[0]}-{blocks[-1]}"
+            txt=f"{fname}: {blocks[0]}-{blocks[-1]}"
         elif mode=="INDEXED":
-            idx=index_map[fname][0]
-            text=f"{fname}: IDX {idx} -> {blocks}"
+            idx=blocks[0]
+            data=blocks[1]
+            txt=f"{fname}: IDX {idx} -> {data}"
         else:
-            text=f"{fname}: {blocks}"
+            txt=f"{fname}: {blocks}"
 
-        draw_wrapped_text(text,980,y,250)
+        draw_wrapped(txt,980,y,250)
         y+=40
 
 # -------- INPUT -------- #
@@ -145,7 +203,7 @@ def draw_input():
     pygame.draw.rect(screen,BLACK,(300,630,600,35),2)
 
     if input_stage=="MEMORY":
-        label="Enter Memory Size: "
+        label="Enter Memory Size (max 100): "
     elif input_stage=="NAME":
         label="Enter File Name (DEL name): "
     else:
@@ -154,7 +212,7 @@ def draw_input():
     screen.blit(font.render(label+input_text,True,BLACK),(310,635))
     screen.blit(font.render(status_msg,True,(200,0,0)),(300,600))
 
-    screen.blit(font.render("Press ESC to go Menu",True,(0,0,200)),(20,650))
+    screen.blit(font.render("ESC = Menu",True,(0,0,200)),(20,650))
 
 # -------- LOGIC -------- #
 def allocate_contiguous():
@@ -175,11 +233,10 @@ def allocate_contiguous():
     status_msg="No contiguous space"
 
 def allocate_linked():
-    global status_msg, link_animation
-
+    global status_msg,link_animation
     mem=memories[mode]
-    free=[i for i in range(len(mem)) if mem[i] is None]
 
+    free=[i for i in range(len(mem)) if mem[i] is None]
     if len(free)<file_size:
         status_msg="Memory Full"
         return
@@ -188,23 +245,21 @@ def allocate_linked():
     file_colors[file_name]=color
 
     chosen=random.sample(free,file_size)
-
     for b in chosen:
         mem[b]=(file_name,color)
 
     files[mode][file_name]=chosen
 
-    # animation
     link_animation=[]
     for b in chosen:
         link_animation.append(b)
         redraw()
-        time.sleep(0.2)
+        time.sleep(0.4)   # 🔥 slower animation
 
     status_msg="Allocated"
 
 def allocate_indexed():
-    global status_msg
+    global status_msg,index_visual
 
     mem=memories[mode]
     free=[i for i in range(len(mem)) if mem[i] is None]
@@ -212,6 +267,8 @@ def allocate_indexed():
     if len(free)<file_size+1:
         status_msg="Memory Full"
         return
+
+    index_visual=[]  # 🔥 clear old visualization
 
     color=get_color()
     file_colors[file_name]=color
@@ -223,25 +280,29 @@ def allocate_indexed():
     for b in blocks:
         mem[b]=(file_name,color)
 
-    index_map[file_name]=(idx,blocks)
-    files[mode][file_name]=blocks
+    files[mode][file_name]=(idx,blocks)
+    index_visual.append((idx,blocks))
 
     status_msg="Allocated"
 
 def delete_file(name):
-    global status_msg, link_animation
+    global status_msg,link_animation,index_visual
 
     if name not in files[mode]:
         status_msg="File Not Found"
         return
 
-    for b in files[mode][name]:
-        memories[mode][b]=None
+    mem=memories[mode]
 
     if mode=="INDEXED":
-        idx,_=index_map[name]
-        memories[mode][idx]=None
-        del index_map[name]
+        idx,blocks=files[mode][name]
+        mem[idx]=None
+        for b in blocks:
+            mem[b]=None
+        index_visual=[]
+    else:
+        for b in files[mode][name]:
+            mem[b]=None
 
     if mode=="LINKED":
         link_animation=[]
@@ -254,6 +315,7 @@ def delete_file(name):
 # -------- REDRAW -------- #
 def redraw():
     screen.fill(WHITE)
+    draw_title()
     draw_memory()
     draw_links()
     draw_index()
@@ -266,10 +328,9 @@ while True:
     screen.fill(WHITE)
 
     if state=="MENU":
-        screen.blit(big_font.render("File Allocation Visualizer",True,BLACK),(400,100))
-        screen.blit(font.render("1. Contiguous  2. Linked  3. Indexed  4. Exit",True,BLACK),(350,300))
-
+        draw_menu()
     else:
+        draw_title()
         draw_memory()
         draw_links()
         draw_index()
@@ -278,22 +339,45 @@ while True:
 
     for event in pygame.event.get():
 
+        if event.type==pygame.MOUSEBUTTONDOWN:
+            if state=="MENU":
+
+                if btn1.is_clicked(event.pos):
+                    mode="CONTIGUOUS"; reset_mode(mode)
+                    state="RUN"; input_stage="MEMORY"; input_text=""
+
+                elif btn2.is_clicked(event.pos):
+                    mode="LINKED"; reset_mode(mode)
+                    state="RUN"; input_stage="MEMORY"; input_text=""
+
+                elif btn3.is_clicked(event.pos):
+                    mode="INDEXED"; reset_mode(mode)
+                    state="RUN"; input_stage="MEMORY"; input_text=""
+
+                elif btn4.is_clicked(event.pos):
+                    pygame.quit(); sys.exit()
+
         if event.type==pygame.QUIT:
             pygame.quit(); sys.exit()
 
         if event.type==pygame.KEYDOWN:
 
             if state=="MENU":
-                if event.key==pygame.K_1: mode="CONTIGUOUS"; state="RUN"
-                elif event.key==pygame.K_2: mode="LINKED"; state="RUN"
-                elif event.key==pygame.K_3: mode="INDEXED"; state="RUN"
-                elif event.key==pygame.K_4: pygame.quit(); sys.exit()
+                if event.key==pygame.K_1:
+                    mode="CONTIGUOUS"; reset_mode(mode)
+                    state="RUN"; input_stage="MEMORY"; input_text=""
+                elif event.key==pygame.K_2:
+                    mode="LINKED"; reset_mode(mode)
+                    state="RUN"; input_stage="MEMORY"; input_text=""
+                elif event.key==pygame.K_3:
+                    mode="INDEXED"; reset_mode(mode)
+                    state="RUN"; input_stage="MEMORY"; input_text=""
+                elif event.key==pygame.K_4:
+                    pygame.quit(); sys.exit()
 
             else:
                 if event.key==pygame.K_ESCAPE:
                     state="MENU"
-                    input_stage="MEMORY"
-                    input_text=""
 
                 elif event.key==pygame.K_BACKSPACE:
                     input_text=input_text[:-1]
@@ -302,11 +386,12 @@ while True:
 
                     if input_stage=="MEMORY":
                         val=safe_int(input_text)
-                        if val:
+                        if val and 1<=val<=100:
                             memories[mode]=[None]*val
                             input_stage="NAME"
+                            status_msg=""
                         else:
-                            status_msg="Invalid memory"
+                            status_msg="Invalid (1-100 only)"
                         input_text=""
 
                     elif input_stage=="NAME":
@@ -322,6 +407,11 @@ while True:
 
                         if input_text=="":
                             status_msg="Enter name"
+                            continue
+
+                        if input_text in files[mode]:
+                            status_msg="Duplicate name ❌"
+                            input_text=""
                             continue
 
                         file_name=input_text
@@ -343,7 +433,7 @@ while True:
 
                         input_text=""
 
-                else:
-                    input_text+=event.unicode
+        elif event.type==pygame.TEXTINPUT:
+            input_text+=event.text
 
     pygame.display.update()
