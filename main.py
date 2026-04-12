@@ -155,16 +155,19 @@ def draw_wrapped(text,x,y,max_w):
     words=text.split(" ")
     line=""
     dy=0
+    line_height=22
     for w in words:
         test=line+" "+w if line else w
         if font.size(test)[0]<max_w:
             line=test
         else:
             screen.blit(font.render(line,True,BLACK),(x,y+dy))
-            dy+=22
+            dy+=line_height
             line=w
     if line:
         screen.blit(font.render(line,True,BLACK),(x,y+dy))
+        dy+=line_height
+    return dy
 
 # -------- PANELS -------- #
 def draw_panels():
@@ -194,8 +197,8 @@ def draw_panels():
         else:
             txt=f"{fname}: {blocks}"
 
-        draw_wrapped(txt,980,y,250)
-        y+=40
+        used_height = draw_wrapped(txt,980,y,250)
+        y += used_height + 8
 
 # -------- INPUT -------- #
 def draw_input():
