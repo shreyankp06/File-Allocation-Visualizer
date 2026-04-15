@@ -38,7 +38,7 @@ Clone the repo and checkout the uv branch:
 ```
 git clone https://github.com/shreyankp06/File-Allocation-Visualizer.git
 cd File-Allocation-Visualizer
-git checkout using-uv
+git checkout used-uv
 ```
 
 ---
