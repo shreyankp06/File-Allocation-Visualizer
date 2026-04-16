@@ -24,6 +24,8 @@ input_stage="MEMORY"
 
 file_name=""
 file_size=0
+current_file_name=None
+current_file_size=None
 
 status_msg=""
 
@@ -88,9 +90,15 @@ def reset_mode(m):
     memories[m]=[]
     files[m]={}
     file_colors.clear()
-    global link_animation,index_visual
+    clear_current_allocation()
+    global link_animation,index_visual,status_msg,input_text,input_stage,file_name,file_size
     link_animation=[]
     index_visual=[]
+    status_msg=""
+    input_text=""
+    input_stage="MEMORY"
+    file_name=""
+    file_size=0
 
 # -------- UTIL -------- #
 def safe_int(v):
@@ -99,6 +107,16 @@ def safe_int(v):
 
 def get_color():
     return (random.randint(80,255),random.randint(80,255),random.randint(80,255))
+
+def clear_current_allocation():
+    global current_file_name,current_file_size
+    current_file_name=None
+    current_file_size=None
+
+def set_current_allocation(name,size):
+    global current_file_name,current_file_size
+    current_file_name=name
+    current_file_size=size
 
 # -------- DRAW -------- #
 def draw_title():
@@ -172,8 +190,10 @@ def draw_panels():
     pygame.draw.rect(screen,BLACK,(950,60,300,120),2)
 
     screen.blit(font.render("Current",True,BLACK),(960,70))
-    screen.blit(font.render(f"Name: {file_name}",True,BLACK),(960,100))
-    screen.blit(font.render(f"Size: {file_size}",True,BLACK),(960,125))
+    name_text=current_file_name if current_file_name is not None else "None"
+    size_text=current_file_size if current_file_size is not None else "None"
+    screen.blit(font.render(f"Name: {name_text}",True,BLACK),(960,100))
+    screen.blit(font.render(f"Size: {size_text}",True,BLACK),(960,125))
 
     pygame.draw.rect(screen,(240,240,240),(950,220,300,400))
     pygame.draw.rect(screen,BLACK,(950,220,300,400),2)
@@ -228,8 +248,10 @@ def allocate_contiguous():
                 mem[j]=(file_name,color)
 
             files[mode][file_name]=list(range(i,i+file_size))
+            set_current_allocation(file_name,file_size)
             status_msg="Allocated"
             return
+    clear_current_allocation()
     status_msg="No contiguous space"
 
 def allocate_linked():
@@ -238,6 +260,7 @@ def allocate_linked():
 
     free=[i for i in range(len(mem)) if mem[i] is None]
     if len(free)<file_size:
+        clear_current_allocation()
         status_msg="Memory Full"
         return
 
@@ -254,8 +277,9 @@ def allocate_linked():
     for b in chosen:
         link_animation.append(b)
         redraw()
-        time.sleep(0.4)   # 🔥 slower animation
+        time.sleep(0.4)   #slower animation
 
+    set_current_allocation(file_name,file_size)
     status_msg="Allocated"
 
 def allocate_indexed():
@@ -265,10 +289,11 @@ def allocate_indexed():
     free=[i for i in range(len(mem)) if mem[i] is None]
 
     if len(free)<file_size+1:
+        clear_current_allocation()
         status_msg="Memory Full"
         return
 
-    index_visual=[]  # 🔥 clear old visualization
+    index_visual=[]  # clear old visualization
 
     color=get_color()
     file_colors[file_name]=color
@@ -283,6 +308,7 @@ def allocate_indexed():
     files[mode][file_name]=(idx,blocks)
     index_visual.append((idx,blocks))
 
+    set_current_allocation(file_name,file_size)
     status_msg="Allocated"
 
 def delete_file(name):
@@ -309,6 +335,8 @@ def delete_file(name):
 
     del files[mode][name]
     file_colors.pop(name,None)
+    if current_file_name==name:
+        clear_current_allocation()
 
     status_msg="Deleted"
 
@@ -377,6 +405,7 @@ while True:
 
             else:
                 if event.key==pygame.K_ESCAPE:
+                    clear_current_allocation()
                     state="MENU"
 
                 elif event.key==pygame.K_BACKSPACE:
@@ -388,6 +417,7 @@ while True:
                         val=safe_int(input_text)
                         if val and 1<=val<=100:
                             memories[mode]=[None]*val
+                            clear_current_allocation()
                             input_stage="NAME"
                             status_msg=""
                         else:
