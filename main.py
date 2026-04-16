@@ -21,6 +21,7 @@ mode=None
 
 input_text=""
 input_stage="MEMORY"
+input_action="ALLOCATE"
 
 file_name=""
 file_size=0
@@ -91,12 +92,13 @@ def reset_mode(m):
     files[m]={}
     file_colors.clear()
     clear_current_allocation()
-    global link_animation,index_visual,status_msg,input_text,input_stage,file_name,file_size
+    global link_animation,index_visual,status_msg,input_text,input_stage,input_action,file_name,file_size
     link_animation=[]
     index_visual=[]
     status_msg=""
     input_text=""
     input_stage="MEMORY"
+    input_action="ALLOCATE"
     file_name=""
     file_size=0
 
@@ -225,9 +227,9 @@ def draw_input():
     if input_stage=="MEMORY":
         label="Enter Memory Size (max 100): "
     elif input_stage=="NAME":
-        label="Enter File Name (DEL name): "
+        label="Enter File Name (DEL/EDIT name): "
     else:
-        label="Enter File Size: "
+        label="Enter New Total Size: " if input_action=="EDIT" else "Enter File Size: "
 
     screen.blit(font.render(label+input_text,True,BLACK),(310,635))
     screen.blit(font.render(status_msg,True,(200,0,0)),(300,600))
@@ -310,6 +312,144 @@ def allocate_indexed():
 
     set_current_allocation(file_name,file_size)
     status_msg="Allocated"
+
+def edit_contiguous(name,new_size):
+    global status_msg
+    mem=memories[mode]
+    old_blocks=files[mode][name]
+    old_size=len(old_blocks)
+    color=file_colors[name]
+
+    if new_size==old_size:
+        set_current_allocation(name,new_size)
+        status_msg="Size unchanged"
+        return
+
+    if new_size<old_size:
+        for b in old_blocks[new_size:]:
+            mem[b]=None
+        files[mode][name]=old_blocks[:new_size]
+        set_current_allocation(name,new_size)
+        status_msg="Edited"
+        return
+
+    for b in old_blocks:
+        mem[b]=None
+
+    target_blocks=None
+    for i in range(len(mem)-new_size+1):
+        if all(mem[j] is None for j in range(i,i+new_size)):
+            target_blocks=list(range(i,i+new_size))
+            break
+
+    if target_blocks is None:
+        for b in old_blocks:
+            mem[b]=(name,color)
+        status_msg="No contiguous space for edit"
+        set_current_allocation(name,old_size)
+        return
+
+    for b in target_blocks:
+        mem[b]=(name,color)
+    files[mode][name]=target_blocks
+    set_current_allocation(name,new_size)
+    status_msg="Edited"
+
+def edit_linked(name,new_size):
+    global status_msg,link_animation
+    mem=memories[mode]
+    old_blocks=files[mode][name]
+    old_size=len(old_blocks)
+    color=file_colors[name]
+
+    if new_size==old_size:
+        set_current_allocation(name,new_size)
+        status_msg="Size unchanged"
+        return
+
+    if new_size<old_size:
+        keep_blocks=old_blocks[:new_size]
+        remove_blocks=old_blocks[new_size:]
+        for b in remove_blocks:
+            mem[b]=None
+        files[mode][name]=keep_blocks
+        link_animation=keep_blocks[:]
+        set_current_allocation(name,new_size)
+        status_msg="Edited"
+        return
+
+    extra_needed=new_size-old_size
+    free=[i for i in range(len(mem)) if mem[i] is None]
+    if len(free)<extra_needed:
+        status_msg="Not enough space to edit"
+        set_current_allocation(name,old_size)
+        return
+
+    new_blocks=random.sample(free,extra_needed)
+    for b in new_blocks:
+        mem[b]=(name,color)
+
+    files[mode][name]=old_blocks+new_blocks
+    link_animation=files[mode][name][:]
+    set_current_allocation(name,new_size)
+    status_msg="Edited"
+
+def edit_indexed(name,new_size):
+    global status_msg,index_visual
+    mem=memories[mode]
+    idx,old_blocks=files[mode][name]
+    old_size=len(old_blocks)
+    color=file_colors[name]
+
+    if new_size==old_size:
+        index_visual=[(idx,old_blocks)]
+        set_current_allocation(name,new_size)
+        status_msg="Size unchanged"
+        return
+
+    if new_size<old_size:
+        keep_blocks=old_blocks[:new_size]
+        remove_blocks=old_blocks[new_size:]
+        for b in remove_blocks:
+            mem[b]=None
+        files[mode][name]=(idx,keep_blocks)
+        index_visual=[(idx,keep_blocks)]
+        set_current_allocation(name,new_size)
+        status_msg="Edited"
+        return
+
+    extra_needed=new_size-old_size
+    free=[i for i in range(len(mem)) if mem[i] is None]
+    if len(free)<extra_needed:
+        status_msg="Not enough space to edit"
+        index_visual=[(idx,old_blocks)]
+        set_current_allocation(name,old_size)
+        return
+
+    new_blocks=random.sample(free,extra_needed)
+    for b in new_blocks:
+        mem[b]=(name,color)
+
+    all_blocks=old_blocks+new_blocks
+    files[mode][name]=(idx,all_blocks)
+    index_visual=[(idx,all_blocks)]
+    set_current_allocation(name,new_size)
+    status_msg="Edited"
+
+def edit_file(name,new_size):
+    if name not in files[mode]:
+        clear_current_allocation()
+        return "File Not Found"
+    if new_size<=0:
+        return "Invalid size"
+
+    if mode=="CONTIGUOUS":
+        edit_contiguous(name,new_size)
+    elif mode=="LINKED":
+        edit_linked(name,new_size)
+    else:
+        edit_indexed(name,new_size)
+    return status_msg
 
 def delete_file(name):
     global status_msg,link_animation,index_visual
@@ -406,6 +546,7 @@ while True:
             else:
                 if event.key==pygame.K_ESCAPE:
                     clear_current_allocation()
+                    input_action="ALLOCATE"
                     state="MENU"
 
                 elif event.key==pygame.K_BACKSPACE:
@@ -419,6 +560,7 @@ while True:
                             memories[mode]=[None]*val
                             clear_current_allocation()
                             input_stage="NAME"
+                            input_action="ALLOCATE"
                             status_msg=""
                         else:
                             status_msg="Invalid (1-100 only)"
@@ -432,6 +574,24 @@ while True:
                                 delete_file(parts[1])
                             else:
                                 status_msg="Use DEL name"
+                            input_action="ALLOCATE"
+                            input_stage="NAME"
+                            file_name=""
+                            input_text=""
+                            continue
+
+                        if input_text.startswith("EDIT"):
+                            parts=input_text.split()
+                            if len(parts)>1:
+                                if parts[1] in files[mode]:
+                                    file_name=parts[1]
+                                    input_action="EDIT"
+                                    input_stage="SIZE"
+                                    status_msg=f"Editing {file_name}: enter new total size"
+                                else:
+                                    status_msg="File Not Found"
+                            else:
+                                status_msg="Use EDIT name"
                             input_text=""
                             continue
 
@@ -445,19 +605,24 @@ while True:
                             continue
 
                         file_name=input_text
+                        input_action="ALLOCATE"
                         input_text=""
                         input_stage="SIZE"
 
                     else:
                         val=safe_int(input_text)
-                        if val:
+                        if val and val>0:
                             file_size=val
 
-                            if mode=="CONTIGUOUS": allocate_contiguous()
-                            elif mode=="LINKED": allocate_linked()
-                            else: allocate_indexed()
+                            if input_action=="EDIT":
+                                status_msg=edit_file(file_name,file_size)
+                            else:
+                                if mode=="CONTIGUOUS": allocate_contiguous()
+                                elif mode=="LINKED": allocate_linked()
+                                else: allocate_indexed()
 
                             input_stage="NAME"
+                            input_action="ALLOCATE"
                         else:
                             status_msg="Invalid size"
 
